@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }} (${{ matrix.deps }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4']
+        deps: [highest]
+        include:
+          - php: '8.1'
+            deps: lowest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: pcov
+          tools: composer:v2
+      - name: Drop the Laravel test stack on PHP 8.1
+        # Laravel 11+ needs PHP 8.2, and every Laravel 10 release is blocked by
+        # Composer's security-advisory filter, so 8.1 runs the core suite only.
+        if: matrix.php == '8.1'
+        run: composer remove --dev orchestra/testbench --no-update
+      - name: Install dependencies
+        run: |
+          if [ "${{ matrix.deps }}" = "lowest" ]; then
+            composer update --prefer-lowest --prefer-stable --no-interaction --no-progress
+          else
+            composer update --prefer-stable --no-interaction --no-progress
+          fi
+      - name: PHPUnit
+        run: |
+          if [ "${{ matrix.php }}" = "8.1" ]; then
+            vendor/bin/phpunit --testsuite unit
+          else
+            vendor/bin/phpunit --coverage-text --coverage-clover=build/clover.xml
+          fi
+      - name: Enforce 90% line coverage
+        if: matrix.php == '8.3'
+        run: |
+          php -r '$x = simplexml_load_file("build/clover.xml"); $m = $x->project->metrics; $pct = 100 * (int) $m["coveredstatements"] / max(1, (int) $m["statements"]); printf("Line coverage: %.2f%%\n", $pct); exit($pct >= 90 ? 0 : 1);'
+
+  static-analysis:
+    name: PHPStan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer update --prefer-stable --no-interaction --no-progress
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+  coding-standards:
+    name: PHP-CS-Fixer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer update --prefer-stable --no-interaction --no-progress
+      - run: vendor/bin/php-cs-fixer fix --dry-run --diff
+
+  audit:
+    name: Composer audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer update --prefer-stable --no-interaction --no-progress
+      - run: composer audit
