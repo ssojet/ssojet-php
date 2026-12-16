@@ -1,0 +1,80 @@
+{
+    "name": "ssojet/ssojet-php",
+    "description": "Official SSOJet SDK for PHP: OIDC login, Management API client, webhook verification and a Laravel integration.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["ssojet", "sso", "oidc", "openid-connect", "oauth2", "saml", "scim", "authentication", "laravel"],
+    "homepage": "https://ssojet.com",
+    "authors": [
+        {
+            "name": "SSOJet",
+            "homepage": "https://ssojet.com"
+        }
+    ],
+    "support": {
+        "docs": "https://ssojet.com/docs",
+        "security": "https://github.com/ssojet/ssojet-php/security/policy"
+    },
+    "require": {
+        "php": "^8.1",
+        "ext-json": "*",
+        "ext-openssl": "*",
+        "firebase/php-jwt": "^7.0",
+        "php-http/discovery": "^1.19",
+        "psr/clock": "^1.0",
+        "psr/http-client": "^1.0",
+        "psr/http-client-implementation": "^1.0",
+        "psr/http-factory": "^1.0",
+        "psr/http-factory-implementation": "^1.0",
+        "psr/http-message": "^1.1 || ^2.0",
+        "psr/simple-cache": "^2.0 || ^3.0"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.64",
+        "guzzlehttp/guzzle": "^7.8",
+        "orchestra/testbench": "^9.0 || ^10.0",
+        "phpstan/phpstan": "^2.0",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpunit/phpunit": "^10.5 || ^11.0"
+    },
+    "suggest": {
+        "guzzlehttp/guzzle": "A PSR-18 HTTP client. Any PSR-18 client works; Guzzle is the one this SDK is tested with.",
+        "laravel/framework": "For the bundled Laravel integration (Laravel 11 or 12, PHP 8.2+). Auto-discovered.",
+        "symfony/cache": "Any PSR-16 cache, to share discovery, JWKS and management tokens across requests."
+    },
+    "autoload": {
+        "psr-4": {
+            "SSOJet\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SSOJet\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "SSOJet\\Laravel\\SSOJetServiceProvider"
+            ],
+            "aliases": {
+                "SSOJet": "SSOJet\\Laravel\\Facades\\SSOJet"
+            }
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "test:coverage": "phpunit --coverage-text",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "cs": "php-cs-fixer fix --dry-run --diff",
+        "cs:fix": "php-cs-fixer fix"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
