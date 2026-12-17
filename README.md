@@ -33,7 +33,7 @@ $ssojet = new SSOJetClient([
     'domain'        => 'acme.auth.ssojet.com',          // your SSOJet domain
     'client_id'     => getenv('SSOJET_CLIENT_ID'),
     'client_secret' => getenv('SSOJET_CLIENT_SECRET'),
-    'redirect_uri'  => 'https://app.example.com/callback.php',
+    'redirect_uri'  => getenv('SSOJET_REDIRECT_URI'), // e.g. https://app.example.com/auth/callback
 ]);
 ```
 
@@ -41,12 +41,12 @@ $ssojet = new SSOJetClient([
 
 ```php
 session_start();
-$request = $ssojet->createAuthorizationRequest($_GET['return_to'] ?? '/');
+$request = $ssojet->createAuthorizationRequest($_GET['returnTo'] ?? '/');
 $_SESSION['ssojet_tx'] = $request->transaction->toArray();
 header('Location: ' . $request->url);
 ```
 
-**callback.php:** complete it.
+**callback.php** (served at your `redirect_uri`, `/auth/callback` by convention): complete it.
 
 ```php
 session_start();
@@ -136,9 +136,9 @@ This gives you:
 
 | Route | Name | |
 |---|---|---|
-| `GET /auth/login?return_to=/path` | `ssojet.login` | redirects to SSOJet |
+| `GET /auth/login?returnTo=/path` | `ssojet.login` | redirects to SSOJet; forwards `connection_id`, `connection`, `organization`, `login_hint` and `prompt` (nothing else) |
 | `GET /auth/callback` | `ssojet.callback` | completes login; regenerates the session id |
-| `POST /auth/logout` | `ssojet.logout` | CSRF-protected; clears the session |
+| `POST /auth/logout?returnTo=/path` | `ssojet.logout` | CSRF-protected; clears the session |
 
 Protect routes with the `ssojet.auth` middleware:
 

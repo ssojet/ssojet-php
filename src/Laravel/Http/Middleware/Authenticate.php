@@ -30,7 +30,7 @@ final class Authenticate
             }
             $returnTo = $request->getRequestUri();
 
-            return redirect()->route('ssojet.login', $request->isMethod('GET') ? ['return_to' => $returnTo] : []);
+            return redirect()->route('ssojet.login', $request->isMethod('GET') ? ['returnTo' => $returnTo] : []);
         }
         $request->attributes->set('ssojet_user', $this->auth->user());
 

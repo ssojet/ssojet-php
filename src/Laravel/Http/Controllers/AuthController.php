@@ -16,6 +16,12 @@ use SSOJet\Support\ReturnTo;
 
 final class AuthController
 {
+    /**
+     * Query parameters the login route forwards to SSOJet's authorize
+     * endpoint. Anything else on the login URL is ignored.
+     */
+    public const FORWARDED_LOGIN_PARAMS = ['connection_id', 'connection', 'organization', 'login_hint', 'prompt'];
+
     public function __construct(
         private readonly SSOJetAuth $auth,
         private readonly Config $config,
@@ -23,11 +29,11 @@ final class AuthController
     ) {
     }
 
-    /** GET /auth/login?return_to=/path */
+    /** GET /auth/login?returnTo=/path[&connection_id=|connection=|organization=|login_hint=|prompt=] */
     public function login(Request $request): RedirectResponse
     {
-        $returnTo = ReturnTo::sanitize($request->query('return_to'), $this->home());
-        $authRequest = $this->auth->client()->createAuthorizationRequest($returnTo);
+        $returnTo = ReturnTo::sanitize($request->query('returnTo'), $this->home());
+        $authRequest = $this->auth->client()->createAuthorizationRequest($returnTo, $this->forwardedParams($request));
         $request->session()->put(SSOJetAuth::TRANSACTION_KEY, $authRequest->transaction->toArray());
 
         return new RedirectResponse($authRequest->url);
@@ -60,9 +66,10 @@ final class AuthController
         return new RedirectResponse(ReturnTo::sanitize($result->returnTo, $this->home()));
     }
 
-    /** POST /auth/logout */
+    /** POST /auth/logout[?returnTo=/path] */
     public function logout(Request $request): RedirectResponse
     {
+        $home = ReturnTo::sanitize($request->input('returnTo'), $this->home());
         $idToken = $this->auth->tokens()?->idToken;
         $request->session()->invalidate();
         $request->session()->regenerateToken();
@@ -74,7 +81,21 @@ final class AuthController
             $this->logger->warning('SSOJet logout URL unavailable', ['exception' => $e::class]);
         }
 
-        return new RedirectResponse($url ?? $this->home());
+        return new RedirectResponse($url ?? $home);
+    }
+
+    /** @return array<string, string> */
+    private function forwardedParams(Request $request): array
+    {
+        $params = [];
+        foreach (self::FORWARDED_LOGIN_PARAMS as $name) {
+            $value = $request->query($name);
+            if (\is_string($value) && $value !== '') {
+                $params[$name] = $value;
+            }
+        }
+
+        return $params;
     }
 
     private function home(): string

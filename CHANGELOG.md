@@ -20,4 +20,6 @@ All notable changes to this project are documented here. The format follows
   jitter, and typed exceptions.
 - `Webhook::verify()` for Standard Webhooks signatures.
 - Laravel integration: auto-discovered service provider, publishable config,
-  login/callback/logout routes, `ssojet.auth` middleware and the `SSOJet` facade.
+  login/callback/logout routes (`returnTo` query parameter; the login route
+  forwards `connection_id`, `connection`, `organization`, `login_hint` and
+  `prompt` to SSOJet), `ssojet.auth` middleware and the `SSOJet` facade.

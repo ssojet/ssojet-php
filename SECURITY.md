@@ -34,7 +34,7 @@ Security fixes are released for the latest minor version.
   so forged tokens cannot be used to flood SSOJet.
 - **Transport:** discovery, token and API endpoints must be `https` (plain
   `http` is accepted only for `localhost`).
-- **Redirects:** `return_to` is confined to same-origin paths; absolute,
+- **Redirects:** `returnTo` is confined to same-origin paths; absolute,
   protocol-relative, backslash and control-character tricks fall back to `/`.
 - **Laravel:** the session id and CSRF token are regenerated at sign-in
   (session fixation); logout is `POST` only and CSRF-protected.

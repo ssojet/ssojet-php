@@ -12,7 +12,7 @@ final class AuthRoutesTest extends LaravelTestCase
     /** @return array{0: string, 1: array<string, mixed>} [authorize URL, stored transaction] */
     private function startLogin(string $returnTo = '/dashboard'): array
     {
-        $response = $this->get('/auth/login?return_to=' . rawurlencode($returnTo));
+        $response = $this->get('/auth/login?returnTo=' . rawurlencode($returnTo));
         $response->assertRedirect();
         $location = (string) $response->headers->get('Location');
         $tx = session(SSOJetAuth::TRANSACTION_KEY);
@@ -46,6 +46,71 @@ final class AuthRoutesTest extends LaravelTestCase
     {
         [, $tx] = $this->startLogin('//evil.example/phish');
         self::assertSame('/', $tx['return_to']);
+    }
+
+    public function testLoginIgnoresSnakeCaseReturnTo(): void
+    {
+        $this->get('/auth/login?return_to=' . rawurlencode('/dashboard'))->assertRedirect();
+        $tx = session(SSOJetAuth::TRANSACTION_KEY);
+        self::assertIsArray($tx);
+        self::assertSame('/', $tx['return_to']);
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> */
+    public static function forwardedLoginParams(): iterable
+    {
+        yield 'connection_id' => ['connection_id', 'conn_123'];
+        yield 'connection' => ['connection', 'okta'];
+        yield 'organization' => ['organization', 'org_456'];
+        yield 'login_hint' => ['login_hint', 'ada@example.com'];
+        yield 'prompt' => ['prompt', 'login'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('forwardedLoginParams')]
+    public function testLoginForwardsAllowedParam(string $name, string $value): void
+    {
+        $location = (string) $this->get('/auth/login?' . $name . '=' . rawurlencode($value))->headers->get('Location');
+        parse_str((string) parse_url($location, \PHP_URL_QUERY), $q);
+        self::assertSame($value, $q[$name]);
+    }
+
+    public function testLoginForwardsAllAllowedParamsTogether(): void
+    {
+        $location = (string) $this->get('/auth/login?connection_id=c1&connection=okta&organization=o1&login_hint=a%40b.example&prompt=login')
+            ->headers->get('Location');
+        parse_str((string) parse_url($location, \PHP_URL_QUERY), $q);
+        self::assertSame(['c1', 'okta', 'o1', 'a@b.example', 'login'], [$q['connection_id'], $q['connection'], $q['organization'], $q['login_hint'], $q['prompt']]);
+    }
+
+    public function testLoginDropsUnknownAndReservedParams(): void
+    {
+        $location = (string) $this->get('/auth/login?foo=bar&acr_values=x&redirect_uri=' . rawurlencode('https://evil.example/cb') . '&state=forged&returnTo=/x')
+            ->headers->get('Location');
+        parse_str((string) parse_url($location, \PHP_URL_QUERY), $q);
+        self::assertArrayNotHasKey('foo', $q);
+        self::assertArrayNotHasKey('acr_values', $q);
+        self::assertArrayNotHasKey('returnTo', $q);
+        self::assertSame('https://app.example.com/auth/callback', $q['redirect_uri']);
+        self::assertNotSame('forged', $q['state']);
+    }
+
+    public function testLoginDropsEmptyAndArrayParams(): void
+    {
+        $location = (string) $this->get('/auth/login?login_hint=&connection[]=a&prompt=login')->headers->get('Location');
+        parse_str((string) parse_url($location, \PHP_URL_QUERY), $q);
+        self::assertArrayNotHasKey('login_hint', $q);
+        self::assertArrayNotHasKey('connection', $q);
+        self::assertSame('login', $q['prompt']);
+    }
+
+    public function testLoginUrlEncodesForwardedValues(): void
+    {
+        $hint = 'a+b&prompt=none @example.com';
+        $location = (string) $this->get('/auth/login?login_hint=' . rawurlencode($hint))->headers->get('Location');
+        self::assertStringContainsString('login_hint=' . rawurlencode($hint), $location);
+        parse_str((string) parse_url($location, \PHP_URL_QUERY), $q);
+        self::assertSame($hint, $q['login_hint']);
+        self::assertArrayNotHasKey('prompt', $q);
     }
 
     public function testCallbackSignsInRegeneratesSessionAndRedirects(): void
@@ -111,6 +176,20 @@ final class AuthRoutesTest extends LaravelTestCase
         self::assertNull(session(SSOJetAuth::SESSION_KEY));
     }
 
+    public function testLogoutHonoursSameOriginReturnTo(): void
+    {
+        $this->signIn();
+        $this->post('/auth/logout?returnTo=' . rawurlencode('/goodbye'))->assertRedirect('/goodbye');
+    }
+
+    public function testLogoutNeutralisesOffsiteReturnTo(): void
+    {
+        $this->signIn();
+        $this->post('/auth/logout?returnTo=' . rawurlencode('https://evil.example/'))->assertRedirect('/');
+        $this->signIn();
+        $this->post('/auth/logout', ['returnTo' => '//evil.example'])->assertRedirect('/');
+    }
+
     public function testLogoutRedirectsToSsojetWhenSupported(): void
     {
         $this->idp->discoveryOverrides = ['end_session_endpoint' => 'https://acme.auth.ssojet.test/logout'];
@@ -135,7 +214,7 @@ final class AuthRoutesTest extends LaravelTestCase
 
     public function testMiddlewareRedirectsGuestsToLoginWithReturnTo(): void
     {
-        $this->get('/dashboard?tab=2')->assertRedirect('/auth/login?return_to=' . rawurlencode('/dashboard?tab=2'));
+        $this->get('/dashboard?tab=2')->assertRedirect('/auth/login?returnTo=' . rawurlencode('/dashboard?tab=2'));
     }
 
     public function testMiddlewareAnswersJsonGuestsWith401(): void

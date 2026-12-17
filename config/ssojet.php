@@ -40,12 +40,12 @@ return [
         'enabled' => true,
         'prefix' => 'auth',
         'middleware' => ['web'],
-        'login' => 'login',       // GET  /auth/login?return_to=/dashboard
+        'login' => 'login',       // GET  /auth/login?returnTo=/dashboard
         'callback' => 'callback', // GET  /auth/callback
-        'logout' => 'logout',     // POST /auth/logout (CSRF-protected by the web group)
+        'logout' => 'logout',     // POST /auth/logout[?returnTo=/] (CSRF-protected by the web group)
     ],
 
-    // Same-origin path users land on after login (when no return_to) and after logout.
+    // Same-origin path users land on after login (when no returnTo) and after logout.
     'home' => '/',
 
     // Refresh the access token in the `ssojet.auth` middleware when it has expired.
