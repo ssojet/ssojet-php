@@ -1,0 +1,75 @@
+name: Release
+
+# Packagist reads releases straight from this repository's tags, so nothing is
+# uploaded. On a v* tag this checks the tag against Version::VERSION, runs the
+# tests and creates the GitHub release. See RELEASING.md.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Verify and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag matches src/Version.php
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::Run this workflow from a v* tag, not a branch."
+            exit 1
+          fi
+          tag="${REF_NAME#v}"
+          pkg=$(sed -n "s/.*const VERSION = '\(.*\)';/\1/p" src/Version.php)
+          echo "tag=$tag package=$pkg"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::Tag $REF_NAME does not match Version::VERSION $pkg"
+            exit 1
+          fi
+          if jq -e 'has("version")' composer.json >/dev/null; then
+            echo "::error::composer.json must not have a version field; Packagist takes it from the tag"
+            exit 1
+          fi
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+      - run: composer validate --strict
+      - run: composer update --prefer-stable --no-interaction --no-progress
+      - run: vendor/bin/phpunit
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+  github-release:
+    name: Create GitHub release
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$REF_NAME" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $REF_NAME already exists"
+            exit 0
+          fi
+          gh release create "$REF_NAME" --repo "$REPO" --verify-tag \
+            --title "$REF_NAME" --generate-notes
